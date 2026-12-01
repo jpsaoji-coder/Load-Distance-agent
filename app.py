@@ -16,10 +16,10 @@ import pandas as pd
 9
 import streamlit as st
 10
-from geopy.geocoders import Nominatim
-11
 
 
+from geopy.geocoders import Nominatim
+11
 
 12
 import engine
