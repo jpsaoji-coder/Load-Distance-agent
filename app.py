@@ -5,7 +5,6 @@ import time
 
 import numpy as np
 import pandas as pd
-import pydeck as pdk
 import streamlit as st
 from geopy.geocoders import Nominatim
 
@@ -106,33 +105,23 @@ def clean_facs(df):
 
 
 def show_map(facs, orders=None, sug=None, link=None):
-    layers, pts_lat, pts_lng = [], list(facs["Lat"]), list(facs["Lng"])
+    """Streamlit-native map (more reliable than pydeck). Green = storage, blue = orders, orange = suggestion."""
+    rows = [{"lat": float(r.Lat), "lon": float(r.Lng), "color": "#0f6b5c", "size": 1000} for r in facs.itertuples()]
     if orders is not None and len(orders):
-        o = orders.copy()
-        o["Name"] = o["address"].astype(str) + " (" + o["qty"].astype(str) + " units)"
-        o["r"] = 200 + np.sqrt(o["qty"].astype(float)) * 60
-        layers.append(pdk.Layer("ScatterplotLayer", o, get_position="[lng, lat]", get_radius="r",
-                                get_fill_color=[61, 99, 168, 150], pickable=True, radius_min_pixels=4))
-        pts_lat += list(o["lat"]); pts_lng += list(o["lng"])
-    if link is not None:
-        layers.append(pdk.Layer("LineLayer", link, get_source_position="[og, ol]", get_target_position="[fg, fl]",
-                                get_color=[217, 122, 0, 220], get_width=4))
-    layers.append(pdk.Layer("ScatterplotLayer", facs, get_position="[Lng, Lat]", get_radius=700,
-                            get_fill_color=[15, 107, 92, 255], pickable=True, radius_min_pixels=7))
-    layers.append(pdk.Layer("TextLayer", facs, get_position="[Lng, Lat]", get_text="Name", get_size=14,
-                            get_color=[15, 107, 92, 255], get_pixel_offset=[0, -18]))
+        for r in orders.itertuples():
+            rows.append({"lat": float(r.lat), "lon": float(r.lng), "color": "#3d63a8b0",
+                         "size": 250 + math.sqrt(float(r.qty)) * 60})
+    if link is not None:  # the order just placed: mark its best facility in orange
+        rows.append({"lat": float(link["fl"]), "lon": float(link["fg"]), "color": "#d97a00", "size": 1200})
     if sug is not None:
-        s = pd.DataFrame([{"Name": "Suggested new storage", "Lat": sug["lat"], "Lng": sug["lng"]}])
-        layers.append(pdk.Layer("ScatterplotLayer", s, get_position="[Lng, Lat]", get_radius=900,
-                                get_fill_color=[217, 122, 0, 255], pickable=True, radius_min_pixels=9))
-        layers.append(pdk.Layer("TextLayer", s, get_position="[Lng, Lat]", get_text="Name", get_size=14,
-                                get_color=[217, 122, 0, 255], get_pixel_offset=[0, 20]))
-        pts_lat.append(sug["lat"]); pts_lng.append(sug["lng"])
-    span = max(max(pts_lat) - min(pts_lat), max(pts_lng) - min(pts_lng), 0.05)
-    zoom = float(np.clip(math.log2(360 / (span * 1.8)), 3, 14))
-    view = pdk.ViewState(latitude=float(np.mean(pts_lat)), longitude=float(np.mean(pts_lng)), zoom=zoom)
-    st.pydeck_chart(pdk.Deck(layers=layers, initial_view_state=view, tooltip={"text": "{Name}"}))
-    st.caption("Green: storage facilities. Blue: orders (size = load). Orange: suggested new storage.")
+        rows.append({"lat": float(sug["lat"]), "lon": float(sug["lng"]), "color": "#d97a00", "size": 1200})
+    st.map(pd.DataFrame(rows), latitude="lat", longitude="lon", color="color", size="size")
+    st.caption("Green: storage facilities. Blue: orders (bigger = larger load). Orange: best facility for the "
+               "latest order, or the suggested new storage.")
+    with st.expander("Show coordinates"):
+        st.dataframe(facs[["Name", "Lat", "Lng"]], hide_index=True)
+        if sug is not None:
+            st.write(f"Suggested new storage: {sug['lat']:.5f}, {sug['lng']:.5f}")
 
 
 def highlight_best(df):
@@ -220,7 +209,7 @@ with tab2:
                  "Transport cost (₹)": "₹{:,.0f}"}), hide_index=True)
             st.bar_chart(cmp_df.set_index("Facility")["Transport cost (₹)"])
             bf = facs[facs["Name"] == b["Facility"]].iloc[0]
-            link = pd.DataFrame([{"ol": L["lat"], "og": L["lng"], "fl": bf["Lat"], "fg": bf["Lng"]}])
+            link = {"fl": bf["Lat"], "fg": bf["Lng"]}
             show_map(facs, pd.DataFrame([{"address": L["addr"], "lat": L["lat"], "lng": L["lng"], "qty": L["qty"]}]),
                      link=link)
 
